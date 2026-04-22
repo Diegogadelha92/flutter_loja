@@ -1,6 +1,8 @@
+import 'package:app_loja/models/address.model.dart';
 import 'package:app_loja/pages/login.page.dart';
 import 'package:app_loja/utils/password_hasher.dart';
 import 'package:app_loja/utils/secure_storage_service.dart';
+import 'package:app_loja/utils/via_cep_service.dart';
 import 'package:flutter/material.dart';
 
 class CreateAccount extends StatefulWidget {
@@ -17,30 +19,27 @@ class _CreateAccountState extends State<CreateAccount> {
   final TextEditingController _phone = TextEditingController();
   final TextEditingController _password = TextEditingController();
   final TextEditingController _confirmPassword = TextEditingController();
+  final TextEditingController _cep = TextEditingController();
+  final TextEditingController _cidade = TextEditingController();
+  final TextEditingController _bairro = TextEditingController();
+  final TextEditingController _estado = TextEditingController();
+
+  final ViaCepService _viaCepService = ViaCepService();
 
   bool _hidePassword = true;
   bool _isSaving = false;
+  bool _searchingCep = false;
 
   bool _validaEmail(String email) {
-    if (!email.contains('@')) {
-      return false;
-    }
-
-    final dominios = ['gmail.com', 'outlook.com', 'bol.com'];
-    final pattern = email.split('@');
-    if (pattern.length != 2) {
-      return false;
-    }
-
-    return dominios.contains(pattern[1]);
+    return email.contains('@') && email.split('@').length == 2;
   }
 
   bool _validarTelefone(String telefone) {
-    return telefone.length == 11;
+    return telefone.replaceAll(RegExp(r'[^0-9]'), '').length >= 10;
   }
 
   bool _validarNome(String nome) {
-    return nome.trim().split(' ')[0].length >= 3;
+    return nome.trim().split(' ').first.length >= 3;
   }
 
   bool _validarSenha(String senha) {
@@ -49,6 +48,35 @@ class _CreateAccountState extends State<CreateAccount> {
 
   bool _validarSenhasIguais(String senha, String confirmacao) {
     return senha == confirmacao;
+  }
+
+  Future<void> _buscarCep() async {
+    try {
+      setState(() {
+        _searchingCep = true;
+      });
+
+      final Endereco endereco = await _viaCepService.buscarCep(_cep.text);
+      setState(() {
+        _cep.text = endereco.cep;
+        _cidade.text = endereco.cidade;
+        _bairro.text = endereco.bairro;
+        _estado.text = endereco.estado;
+      });
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _searchingCep = false;
+        });
+      }
+    }
   }
 
   Future<void> _criarConta() async {
@@ -68,6 +96,10 @@ class _CreateAccountState extends State<CreateAccount> {
       email: _email.text,
       telefone: _phone.text,
       senhaCriptografada: senhaCriptografada,
+      cep: _cep.text,
+      cidade: _cidade.text,
+      bairro: _bairro.text,
+      estado: _estado.text,
     );
 
     if (!mounted) {
@@ -80,10 +112,18 @@ class _CreateAccountState extends State<CreateAccount> {
     );
   }
 
+  InputDecoration _decoracao(String label, {Widget? suffixIcon}) {
+    return InputDecoration(
+      border: const OutlineInputBorder(),
+      labelText: label,
+      suffixIcon: suffixIcon,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(),
+      appBar: AppBar(title: const Text('Criar conta')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(16.0),
@@ -94,6 +134,7 @@ class _CreateAccountState extends State<CreateAccount> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const FlutterLogo(size: 100),
+                  const SizedBox(height: 16),
                   TextFormField(
                     controller: _name,
                     validator: (value) {
@@ -102,11 +143,7 @@ class _CreateAccountState extends State<CreateAccount> {
                       }
                       return null;
                     },
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      labelText: 'Nome',
-                      hintText: 'Digite seu nome',
-                    ),
+                    decoration: _decoracao('Nome'),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -118,11 +155,7 @@ class _CreateAccountState extends State<CreateAccount> {
                       return null;
                     },
                     keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      labelText: 'E-mail',
-                      hintText: 'Digite seu e-mail',
-                    ),
+                    decoration: _decoracao('E-mail'),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -134,11 +167,7 @@ class _CreateAccountState extends State<CreateAccount> {
                       return null;
                     },
                     keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      labelText: 'Telefone',
-                      hintText: 'Digite seu telefone',
-                    ),
+                    decoration: _decoracao('Telefone'),
                   ),
                   const SizedBox(height: 16),
                   TextFormField(
@@ -150,7 +179,8 @@ class _CreateAccountState extends State<CreateAccount> {
                       }
                       return null;
                     },
-                    decoration: InputDecoration(
+                    decoration: _decoracao(
+                      'Senha',
                       suffixIcon: IconButton(
                         onPressed: () {
                           setState(() {
@@ -158,14 +188,9 @@ class _CreateAccountState extends State<CreateAccount> {
                           });
                         },
                         icon: Icon(
-                          _hidePassword
-                              ? Icons.visibility
-                              : Icons.visibility_off,
+                          _hidePassword ? Icons.visibility : Icons.visibility_off,
                         ),
                       ),
-                      border: const OutlineInputBorder(),
-                      labelText: 'Senha',
-                      hintText: 'Digite sua senha',
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -182,7 +207,8 @@ class _CreateAccountState extends State<CreateAccount> {
                       }
                       return errors.isEmpty ? null : errors;
                     },
-                    decoration: InputDecoration(
+                    decoration: _decoracao(
+                      'Confirmação de Senha',
                       suffixIcon: IconButton(
                         onPressed: () {
                           setState(() {
@@ -190,15 +216,58 @@ class _CreateAccountState extends State<CreateAccount> {
                           });
                         },
                         icon: Icon(
-                          _hidePassword
-                              ? Icons.visibility
-                              : Icons.visibility_off,
+                          _hidePassword ? Icons.visibility : Icons.visibility_off,
                         ),
                       ),
-                      border: const OutlineInputBorder(),
-                      labelText: 'Confirmação de Senha',
-                      hintText: 'Confirme sua senha',
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _cep,
+                    keyboardType: TextInputType.number,
+                    validator: (value) {
+                      if (value == null || value.isEmpty) {
+                        return 'Informe o CEP';
+                      }
+                      return null;
+                    },
+                    decoration: _decoracao(
+                      'CEP',
+                      suffixIcon: _searchingCep
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(
+                                height: 18,
+                                width: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            )
+                          : IconButton(
+                              onPressed: _buscarCep,
+                              icon: const Icon(Icons.search),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _cidade,
+                    readOnly: true,
+                    validator: (value) => (value ?? '').isEmpty ? 'Busque um CEP válido' : null,
+                    decoration: _decoracao('Cidade'),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _bairro,
+                    readOnly: true,
+                    validator: (value) => (value ?? '').isEmpty ? 'Busque um CEP válido' : null,
+                    decoration: _decoracao('Bairro'),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _estado,
+                    readOnly: true,
+                    validator: (value) => (value ?? '').isEmpty ? 'Busque um CEP válido' : null,
+                    decoration: _decoracao('Estado'),
                   ),
                   const SizedBox(height: 16),
                   ElevatedButton(

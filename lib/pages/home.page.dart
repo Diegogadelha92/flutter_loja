@@ -1,6 +1,7 @@
 import 'package:app_loja/models/product.model.dart';
 import 'package:app_loja/pages/product_detail.page.dart';
 import 'package:app_loja/pages/product_form.page.dart';
+import 'package:app_loja/pages/profile.page.dart';
 import 'package:app_loja/utils/database_helper.dart';
 import 'package:app_loja/utils/secure_storage_service.dart';
 import 'package:app_loja/utils/shared_keys.dart';
@@ -56,6 +57,14 @@ class _HomePageState extends State<HomePage> {
     await carregarProdutos();
   }
 
+  Future<void> _abrirPerfil() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const ProfilePage()),
+    );
+    await recuperarUsuario();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -64,6 +73,13 @@ class _HomePageState extends State<HomePage> {
         backgroundColor: Colors.amber,
         elevation: 6,
         shadowColor: Colors.black,
+        actions: [
+          IconButton(
+            onPressed: _abrirPerfil,
+            icon: const Icon(Icons.person),
+            tooltip: 'Perfil',
+          ),
+        ],
       ),
       body: Center(
         child: Padding(
